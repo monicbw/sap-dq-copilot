@@ -1,0 +1,48 @@
+# Cleansing rules run on pre-load (ECC) data, using SAP technical field names.
+# type: not_null | regex | min | reference
+rules:
+  - id: R001
+    object: VN02
+    type: not_null
+    field: AKONT
+    severity: High
+    issue: missing_recon_account
+
+  - id: R002
+    object: VN01
+    type: not_null
+    field: STCD1
+    severity: Medium
+    issue: missing_tax_number
+
+  - id: R003
+    object: VN01
+    type: regex
+    field: LAND1
+    pattern: "^[A-Z]{2}$"
+    severity: Medium
+    issue: invalid_country
+
+  - id: R004
+    object: PO01
+    type: reference
+    fields: [LIFNR, BUKRS]
+    ref_object: VN02
+    severity: High
+    issue: po_vendor_not_extended
+
+  - id: R005
+    object: PO02
+    type: min
+    field: NETPR
+    value: 0.01
+    severity: High
+    issue: zero_or_negative_price
+
+  - id: R006
+    object: PO02
+    type: reference
+    fields: [EBELN]
+    ref_object: PO01
+    severity: High
+    issue: orphan_po_item

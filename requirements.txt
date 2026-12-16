@@ -1,0 +1,9 @@
+pandas
+duckdb
+scikit-learn
+rapidfuzz
+streamlit
+anthropic
+pytest
+pyyaml
+openpyxl

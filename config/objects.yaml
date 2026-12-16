@@ -1,0 +1,36 @@
+# Migration objects: code -> ECC table, business key, module.
+# Pre-load (ECC) files use SAP technical field names; post-load (S/4) files use Fiori labels.
+objects:
+  VN01: {name: Supplier_General,     table: LFA1, module: MM,   key: [LIFNR]}
+  VN02: {name: Supplier_CompanyCode, table: LFB1, module: FICO, key: [LIFNR, BUKRS]}
+  VN03: {name: Supplier_Bank,        table: LFBK, module: FICO, key: [LIFNR, BANKS]}
+  PO01: {name: OpenPO_Header,        table: EKKO, module: MM,   key: [EBELN]}
+  PO02: {name: OpenPO_Item,          table: EKPO, module: MM,   key: [EBELN, EBELP]}
+
+# SAP technical field -> Fiori UI label (used for post-load headers and all output)
+fiori_labels:
+  LIFNR: Supplier
+  NAME1: Supplier Name
+  LAND1: Country/Region
+  ORT01: City
+  STCD1: Tax Number 1
+  SPRAS: Language Key
+  BUKRS: Company Code
+  AKONT: Reconciliation Account
+  ZTERM: Payment Terms
+  BANKS: Bank Country/Region
+  BANKL: Bank Key
+  BANKN: Bank Account
+  EBELN: Purchasing Document
+  BEDAT: Purchasing Doc. Date
+  WAERS: Currency
+  EBELP: Item
+  MATNR: Material
+  MENGE: Order Quantity
+  NETPR: Net Price
+  WERKS: Plant
+
+# Normalization hints
+date_fields: [BEDAT]
+language_fields: [SPRAS]
+bank_key_fields: [BANKL]
