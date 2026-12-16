@@ -38,11 +38,17 @@ TEMPLATES = {
 
 
 def apply_templates(issues: pd.DataFrame) -> pd.DataFrame:
+    """Fill impact / fix / PIC. Text supplied by the rule or ML config wins over the built-in templates."""
+    for col in ("impact", "suggested_fix", "pic"):
+        if col not in issues:
+            issues[col] = ""
+        issues[col] = issues[col].fillna("")
+    configured = issues["impact"] != ""
     t = issues["issue"].map(TEMPLATES)
-    issues["impact"] = t.map(lambda x: x[0] if isinstance(x, tuple) else "")
-    issues["suggested_fix"] = t.map(lambda x: x[1] if isinstance(x, tuple) else "")
-    issues["pic"] = t.map(lambda x: x[2] if isinstance(x, tuple) else "")
-    issues["explained_by"] = "template"
+    for i, col in enumerate(("impact", "suggested_fix", "pic")):
+        fill = t.map(lambda x: x[i] if isinstance(x, tuple) else "")
+        issues[col] = issues[col].where(issues[col] != "", fill)
+    issues["explained_by"] = configured.map({True: "rule config", False: "template"})
     return issues
 
 

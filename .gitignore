@@ -6,3 +6,5 @@ output/
 .env
 # Never commit real company extracts. Only synthetic data under data/ is allowed.
 real_data/
+# Generated retail dataset (reproducible: python -m dqc.run --dataset retail_fnb --generate)
+data/retail_fnb/

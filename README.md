@@ -9,14 +9,20 @@ Built from real experience validating mock-migration loads across FICO, MM, PP, 
 ## Problem
 During each mock migration, teams export ECC and S/4 tables (SE16), compare them in Excel, and manually write up issues for business owners. This is slow, error-prone and hard to audit.
 
+## Datasets
+| Dataset | What | Scale |
+|---|---|---|
+| `retail_fnb` | Retail / F&B **article** migration: 12 S/4 migration-template tables (MARA, MARC, MARD, MARM, MEAN, MAMT, MLAN, MVKE, WLK2, MPOP, MBEW, seasons), schema generated from a real data catalogue, pre- and post-load in one table. Details: [docs/RETAIL_FNB.md](docs/RETAIL_FNB.md) | 1,505 articles, ~78k rows, 1,000+ columns |
+| `demo` | Supplier + open PO tutorial (LFA1, LFB1, LFBK, EKKO, EKPO) | 5 objects |
+
 ## What it does
 | Layer | Technique | Example finding |
 |---|---|---|
-| Reconciliation | pandas outer-join per business key, value normalization | Supplier missing in S/4; name truncated during load |
-| Cleansing rules | YAML rules, cross-table checks in **DuckDB SQL** | Open PO whose supplier isn't extended to the company code |
-| ML: anomalies | **IsolationForest** on price vs. material median | Net price 100x the usual (typo) |
-| ML: duplicates | **Fuzzy matching** (rapidfuzz) + tax number | Duplicate suppliers that would become duplicate Business Partners after CVI |
-| Explanations | Templates, or **Claude API** with structured output | "Supplier can't be posted to in company code 1000; BP/CVI load will fail. Fix: maintain AKONT. PIC: FICO" |
+| Reconciliation | full outer join per business key in **DuckDB**, normalization of expected ECC → S/4 differences (ISO UoM, ZMER → ZSFG renumbering, leading zeros, dates) | Article plant extension missing in S/4; profit center changed during load |
+| Cleansing rules | 41 YAML rules: `in_set`, `compare`, `unique`, `gtin_check`, `date_vs_cutover`, `reference`, `sql`, ... | Halal certificate expired at cutover; duplicate GTIN; MBEW without MARC |
+| ML / statistics | **robust z-score**, **IsolationForest** with ratio features, **fuzzy duplicate** matching | Valuation price 100x the product-group norm; same article created twice |
+| Evaluation | planted-defect manifest → **precision / recall per check** | 188 / 188 planted defects caught, 2 false alarms |
+| Explanations | impact / fix / owner from rule config, or **Claude API** with structured output | "Profit center is mandatory in S/4; stock postings fail. PIC: FICO" |
 
 ```mermaid
 flowchart LR
@@ -30,30 +36,33 @@ flowchart LR
     E --> D[Streamlit dashboard]
 ```
 
-## Outputs
-- `Validation_[Code]_[Name].xlsx`: Summary first, PRE (blue) / POST (green) / MATCH? (navy), TRUE green, FALSE red, missing rows yellow, Fiori labels
-- `Master_Summary_[Mock].xlsx`: PASS/FAIL per object
-- `DQ_Issues_[Mock].xlsx`: worklist with impact, suggested fix and owner (PIC)
+## Outputs (`output/<dataset>/`)
+- `Validation_[Code]_[Name].xlsx`: Summary first (incl. Master/Transaction class), PRE (blue) / POST (green) / MATCH? (navy), TRUE green, FALSE red, missing rows yellow. Large objects keep **problem rows only**.
+- `Master_Summary_[Mock].xlsx`: PASS/FAIL per object, row counts, duplicate keys
+- `DQ_Issues_[Mock].xlsx`: worklist with impact, suggested fix and owner (PIC); ML findings; detection scores
 - `dq.duckdb`: all results, queryable with SQL
 
 ## Quick start (Windows)
 ```powershell
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m dqc.run --generate      # synthetic data + full run
-.venv\Scripts\python -m pytest -q               # tests
-.venv\Scripts\streamlit run app/dashboard.py    # dashboard
+.venv\Scripts\python -m dqc.run --dataset retail_fnb --generate   # dummy data + full run (~40 s)
+.venv\Scripts\python -m dqc.run --dataset demo --generate         # tutorial dataset
+.venv\Scripts\python -m pytest -q                                 # 31 tests
+.venv\Scripts\streamlit run app/dashboard.py                      # dashboard (dataset picker in sidebar)
 ```
 Optional AI explanations: set `ANTHROPIC_API_KEY`, then add `--ai`. Without a key, the tool falls back to templates.
 
+New dataset from a data catalogue: `python -m dqc.catalogue <catalogue.xlsx> --prefix <table_prefix> --dataset <name>` writes the schema; then add `settings.yaml`, `rules.yaml` and `ml.yaml` beside it.
+
 ## Project structure
 ```
-config/objects.yaml   objects, keys, SAP -> Fiori label mapping
-config/rules.yaml     cleansing rules (no code change needed to add one)
-dqc/                  generate, normalize, reconcile, rules, ml, explain, report, run
+config/<dataset>/     objects.yaml (schema), settings.yaml (keys, class, ECC->S/4 mappings), rules.yaml, ml.yaml
+dqc/                  catalogue, sources, normalize, reconcile, rules, ml, explain, evaluate, report, run,
+                      generate (demo), generate_retail (dummy data + planted-defect manifest)
 app/dashboard.py      Streamlit UI
 tests/                pytest suite
 ```
 
 ## Skills demonstrated
-Python · pandas · SQL (DuckDB) · scikit-learn · fuzzy matching · LLM integration (Claude API, structured outputs) · Streamlit · pytest · SAP S/4HANA data migration (BP/CVI, Migration Cockpit, LTMOM, open PO, supplier master)
+Python · pandas · SQL (DuckDB) · scikit-learn · fuzzy matching · LLM integration (Claude API, structured outputs) · Streamlit · pytest · SAP S/4HANA data migration (article master / IS-Retail, Material Ledger, Universal Journal, BP/CVI, Migration Cockpit, LTMOM, open PO, supplier master)

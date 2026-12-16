@@ -1,0 +1,17 @@
+checks:
+  - id: M01
+    object: PO02
+    method: isolation_forest
+    issue: price_anomaly
+    severity: Medium
+    params:
+      features: [NETPR, MENGE]
+      ratio_to_group_median: {field: NETPR, group_by: MATNR}
+      contamination: 0.015
+
+  - id: M02
+    object: VN01
+    method: fuzzy_duplicates
+    issue: duplicate_supplier
+    severity: High
+    params: {text: NAME1, block_by: [LAND1], threshold: 90, exact: STCD1, legal_forms: true}

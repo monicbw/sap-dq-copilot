@@ -1,0 +1,131 @@
+# Cleansing rules for the article objects (ECC -> S/4). Run on pre-load unless stage: post.
+# PICs: MM Master Data, FICO, SD Master Data, Supply Planning, Quality / Regulatory, Data Migration
+rules:
+  # ---------------- AR01 article basic data (MARA) ----------------
+  - {id: AR01-01, object: AR01, type: not_null, field: description, severity: High, issue: missing_description,
+     impact: "Article cannot be identified on POS, PO or picking documents.", fix: "Maintain article description in ECC.", pic: MM Master Data}
+  - {id: AR01-02, object: AR01, type: compare, field: gross_weight, op: ">=", other: net_weight, severity: Medium, issue: gross_below_net,
+     impact: "Wrong weights break freight, load planning and EWM capacity checks.", fix: "Correct gross/net weight.", pic: MM Master Data}
+  - {id: AR01-03, object: AR01, type: gtin_check, field: gtin, severity: High, issue: invalid_gtin,
+     impact: "POS scanning fails; GTIN validation rejects the load.", fix: "Correct the EAN/GTIN check digit.", pic: MM Master Data}
+  - {id: AR01-04, object: AR01, type: in_set, field: base_unit_of_measure_iso_format, required: true, severity: High, issue: invalid_base_uom,
+     values: [PCE, EA, KGM, GRM, LTR, MLT, CT, PK, BOT, CS],
+     impact: "Base UoM without an ISO code cannot be loaded and blocks all quantities.", fix: "Map the UoM to a valid ISO code (CUNI).", pic: MM Master Data}
+  - {id: AR01-05, object: AR01, type: in_set, field: deletion_date, values: [""], severity: Medium, issue: flagged_for_deletion,
+     impact: "Article flagged for deletion is migrated without business need.", fix: "Exclude from migration scope or remove deletion flag.", pic: MM Master Data}
+  - {id: AR01-06, object: AR01, type: date_vs_cutover, field: halal_certificate_valid_to, op: ">=", when: {field: halal_certificate_no, not_empty: true},
+     severity: High, issue: halal_expired,
+     impact: "Expired halal certificate at go-live: product cannot legally be sold as halal.", fix: "Renew certificate and update validity date.", pic: Quality / Regulatory}
+  - {id: AR01-07, object: AR01, type: date_vs_cutover, field: sni_valid_to, op: ">=", when: {field: sni_number, not_empty: true},
+     severity: High, issue: sni_expired,
+     impact: "Expired SNI certification at go-live (mandatory national standard).", fix: "Renew SNI and update validity date.", pic: Quality / Regulatory}
+  - {id: AR01-08, object: AR01, type: compare, field: total_shelf_life, op: ">=", other: minimum_remaining_shelf_life, severity: Medium,
+     issue: shelf_life_inconsistent,
+     impact: "Goods receipt shelf-life check rejects every delivery.", fix: "Minimum remaining shelf life must not exceed total shelf life.", pic: MM Master Data}
+  - {id: AR01-09, object: AR01, type: in_set, field: batch_management_required_ind, values: [X], required: true,
+     when: {field: total_shelf_life, op: ">", value: 0}, severity: High, issue: batch_mgmt_missing,
+     impact: "Food with shelf life must be batch managed (FEFO, recall); cannot be switched on once stock exists.", fix: "Set batch management before initial stock load.", pic: MM Master Data}
+  - {id: AR01-10, object: AR01, type: not_in_set, field: product_type, values: [ZMER], stage: post, severity: High, issue: retired_product_type,
+     impact: "Retired article type ZMER reached S/4; it must be converted to ZSFG.", fix: "Re-run the type conversion mapping and reload.", pic: Data Migration}
+  - {id: AR01-11, object: AR01, type: max_len, field: product_number, value: 40, severity: High, issue: product_number_too_long,
+     impact: "S/4 article number limit is 40 characters.", fix: "Shorten or remap the number.", pic: Data Migration}
+
+  # ---------------- AR02 plant data (MARC) ----------------
+  - {id: AR02-01, object: AR02, type: reference, fields: [product_number], ref_object: AR01, severity: High, issue: marc_orphan,
+     impact: "Plant data without article basic data cannot load.", fix: "Remove from scope or create the article first.", pic: Data Migration}
+  - {id: AR02-02, object: AR02, type: not_null, field: profit_center, severity: High, issue: missing_profit_center,
+     impact: "Profit center is mandatory in S/4 (Universal Journal); stock postings fail.", fix: "Derive profit center from plant mapping.", pic: FICO}
+  - {id: AR02-03, object: AR02, type: compare, field: minimum_lot_size, op: "<=", other: maximum_lot_size, severity: Medium, issue: lot_size_inconsistent,
+     impact: "MRP produces invalid order proposals.", fix: "Correct minimum / maximum lot size.", pic: Supply Planning}
+  - {id: AR02-04, object: AR02, type: min, field: reorder_point, value: 0.001, when: {field: mrp_type, in: [VB]}, severity: Medium,
+     issue: reorder_point_missing,
+     impact: "Reorder-point planning (VB) with no reorder point never triggers replenishment.", fix: "Maintain reorder point or change MRP type.", pic: Supply Planning}
+  - {id: AR02-05, object: AR02, type: in_set, field: procurement_type, values: [E, F, X], required: true, severity: High,
+     issue: invalid_procurement_type,
+     impact: "Invalid procurement type blocks MRP and the load.", fix: "Use E (in-house), F (external) or X (both).", pic: Supply Planning}
+
+  # ---------------- AR03 storage location (MARD) ----------------
+  - {id: AR03-01, object: AR03, type: reference, fields: [product_number, plant], ref_object: AR02, severity: High, issue: mard_orphan,
+     impact: "Storage location data without plant data; the article load fails as a whole.", fix: "Extend article to the plant or drop the row.", pic: Data Migration}
+
+  # ---------------- AR04 units of measure (MARM) ----------------
+  - {id: AR04-01, object: AR04, type: min, field: numerator_for_conversion_to_base_unit, value: 1, severity: High, issue: invalid_uom_conversion,
+     impact: "Zero conversion factor makes quantities in this unit impossible.", fix: "Maintain the conversion (e.g. 1 CT = 24 PCE).", pic: MM Master Data}
+  - {id: AR04-02, object: AR04, type: min, field: denominator_for_conversion_to_base_unit, value: 1, severity: High, issue: invalid_uom_conversion,
+     impact: "Zero conversion factor makes quantities in this unit impossible.", fix: "Maintain the conversion.", pic: MM Master Data}
+  - id: AR04-03
+    object: AR04
+    type: sql
+    severity: High
+    issue: base_uom_conversion
+    detail: "Base unit of measure must convert 1:1"
+    query: >
+      SELECT m.* FROM {self} m JOIN AR01 a
+        ON a.product_number = m.product_number
+       AND a.base_unit_of_measure_iso_format = m.alternative_unit_of_measure_iso_format
+      WHERE TRY_CAST(m.numerator_for_conversion_to_base_unit AS DOUBLE) <> 1
+         OR TRY_CAST(m.denominator_for_conversion_to_base_unit AS DOUBLE) <> 1
+    impact: "Base unit converting to itself with a factor other than 1 corrupts all stock quantities."
+    fix: "Set numerator and denominator to 1 for the base unit."
+    pic: MM Master Data
+
+  # ---------------- AR05 GTIN / EAN (MEAN) ----------------
+  - {id: AR05-01, object: AR05, type: gtin_check, field: gtin, severity: High, issue: invalid_gtin,
+     impact: "POS scanning fails; GTIN validation rejects the load.", fix: "Correct the EAN/GTIN check digit.", pic: MM Master Data}
+  - {id: AR05-02, object: AR05, type: unique, fields: [gtin], severity: High, issue: duplicate_gtin,
+     impact: "Same barcode on two articles: POS sells the wrong article.", fix: "Assign the GTIN to one article only.", pic: MM Master Data}
+  - {id: AR05-03, object: AR05, type: reference, fields: [product_number, alternative_unit_of_measure_iso_format], ref_object: AR04,
+     severity: High, issue: mean_uom_missing,
+     impact: "GTIN for a unit that does not exist on the article.", fix: "Create the unit of measure or remove the GTIN.", pic: MM Master Data}
+
+  # ---------------- AR06 texts (MAMT) / AR07 tax (MLAN) ----------------
+  - {id: AR06-01, object: AR06, type: not_null, field: text, severity: Medium, issue: missing_text,
+     impact: "Blank article text on receipts and labels.", fix: "Maintain the text.", pic: MM Master Data}
+  - {id: AR06-02, object: AR06, type: max_len, field: text, value: 40, severity: Medium, issue: text_too_long,
+     impact: "Text longer than 40 characters is truncated by the load.", fix: "Shorten the text.", pic: MM Master Data}
+  - {id: AR07-01, object: AR07, type: not_null, field: tax_classification_1, when: {field: country_region, in: [ID]}, severity: High,
+     issue: missing_tax_classification,
+     impact: "No VAT (PPN) classification: billing cannot determine output tax.", fix: "Maintain tax classification for ID.", pic: FICO}
+
+  # ---------------- AR08 sales data (MVKE) / AR09 POS & site sales (WLK2) ----------------
+  - {id: AR08-01, object: AR08, type: reference, fields: [product_number, delivery_plant], ref_fields: [product_number, plant], ref_object: AR02,
+     severity: High, issue: delivery_plant_not_extended,
+     impact: "Delivering plant has no plant data for the article: sales orders fail.", fix: "Extend the article to the plant or change delivering plant.", pic: SD Master Data}
+  - {id: AR08-02, object: AR08, type: compare, field: sales_period_start_date_vdvzl, op: "<=", other: sales_period_end_date_vdbzl, as: date,
+     severity: Medium, issue: sales_period_inconsistent,
+     impact: "Sales period ends before it starts: article never sellable.", fix: "Correct the sales period.", pic: SD Master Data}
+  - {id: AR09-01, object: AR09, type: reference, fields: [product_number, sales_organization, distribution_channel], ref_object: AR08,
+     severity: High, issue: wlk2_without_mvke,
+     impact: "POS/site sales data without distribution-chain sales data.", fix: "Create sales data for the distribution chain first.", pic: SD Master Data}
+  - {id: AR09-02, object: AR09, type: reference, fields: [product_number, plant], ref_object: AR02, severity: High, issue: wlk2_plant_not_extended,
+     impact: "Site sales data for a plant the article is not extended to.", fix: "Extend the article to the plant.", pic: SD Master Data}
+  - {id: AR09-03, object: AR09, type: compare, field: sales_period_start_date, op: "<=", other: sales_period_end_date, as: date,
+     severity: Medium, issue: wlk2_period_inconsistent,
+     impact: "Sales period ends before it starts: article never sellable at the site.", fix: "Correct the period.", pic: SD Master Data}
+
+  # ---------------- AR10 forecast parameters (MPOP) ----------------
+  - {id: AR10-01, object: AR10, type: range, field: alpha_factor, min: 0, max: 1, severity: Medium, issue: invalid_forecast_parameter,
+     impact: "Smoothing factors outside 0-1 make the forecast run fail.", fix: "Use a value between 0 and 1.", pic: Supply Planning}
+  - {id: AR10-02, object: AR10, type: range, field: beta_factor, min: 0, max: 1, severity: Medium, issue: invalid_forecast_parameter,
+     impact: "Smoothing factors outside 0-1 make the forecast run fail.", fix: "Use a value between 0 and 1.", pic: Supply Planning}
+  - {id: AR10-03, object: AR10, type: range, field: gamma_factor, min: 0, max: 1, severity: Medium, issue: invalid_forecast_parameter,
+     impact: "Smoothing factors outside 0-1 make the forecast run fail.", fix: "Use a value between 0 and 1.", pic: Supply Planning}
+  - {id: AR10-04, object: AR10, type: reference, fields: [product_number, plant], ref_object: AR02, severity: High, issue: mpop_orphan,
+     impact: "Forecast parameters for a plant the article is not extended to.", fix: "Extend article or drop the row.", pic: Data Migration}
+
+  # ---------------- AR11 valuation (MBEW) ----------------
+  - {id: AR11-01, object: AR11, type: reference, fields: [product_number, valuation_area], ref_fields: [product_number, plant], ref_object: AR02,
+     severity: High, issue: mbew_orphan,
+     impact: "Valuation data without plant data (Material Ledger needs both).", fix: "Extend the article to the plant or drop the row.", pic: FICO}
+  - {id: AR11-02, object: AR11, type: in_set, field: price_control, values: [S, V], required: true, severity: High, issue: invalid_price_control,
+     impact: "Material Ledger requires price control S or V.", fix: "Set S (standard) or V (moving average).", pic: FICO}
+  - {id: AR11-03, object: AR11, type: min, field: price_unit_peinh, value: 1, severity: High, issue: invalid_price_unit,
+     impact: "Price unit 0 makes every valuation divide by zero.", fix: "Set price unit to 1 (or the agreed unit).", pic: FICO}
+  - {id: AR11-04, object: AR11, type: not_null, field: valuation_class, severity: High, issue: missing_valuation_class,
+     impact: "No valuation class: no GL account determination for stock postings.", fix: "Maintain valuation class per article type.", pic: FICO}
+
+  # ---------------- AR12 season assignment ----------------
+  - {id: AR12-01, object: AR12, type: regex, field: year, pattern: "^\\d{4}$", severity: Medium, issue: invalid_season_year,
+     impact: "Season year must be 4 digits; season determination fails.", fix: "Correct the year (e.g. 2026).", pic: MM Master Data}
+  - {id: AR12-02, object: AR12, type: reference, fields: [product_number], ref_object: AR01, severity: High, issue: season_orphan,
+     impact: "Season assignment for a non-existent article.", fix: "Drop the row or create the article.", pic: Data Migration}

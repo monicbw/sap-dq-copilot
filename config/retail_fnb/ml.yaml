@@ -1,0 +1,47 @@
+# ML / statistical checks on pre-load (ECC) data
+checks:
+  - id: AR-ML1
+    object: AR01
+    method: fuzzy_duplicates
+    issue: duplicate_article
+    severity: High
+    params: {text: description, block_by: [product_group, brand], threshold: 95, numbers_must_match: true}
+    impact: "Duplicate articles split stock, sales history and replenishment; both get migrated."
+    fix: "Decide the surviving article, block the duplicate and exclude it from the load."
+    pic: MM Master Data
+
+  - id: AR-ML2
+    object: AR11
+    method: robust_z
+    issue: valuation_price_outlier
+    severity: Medium
+    join: {object: AR01, by: [product_number], fields: [product_group]}
+    params: {value: inventory_price_moving_average, group_by: [product_group], log: true, threshold: 3.5}
+    impact: "Valuation price far from similar articles (likely a typo); initial stock value will be wrong."
+    fix: "Confirm price with costing before the initial stock load."
+    pic: FICO
+
+  - id: AR-ML3
+    object: AR04
+    method: robust_z
+    issue: uom_weight_outlier
+    severity: Medium
+    # weight of one base unit vs the article's net weight: ~1.1 for every article whatever its size
+    # (grouping by product group fails: 1 L and 5 L milk form two clusters and robust z needs one)
+    join: {object: AR01, by: [product_number], fields: [net_weight]}
+    params: {value: {num: gross_weight, den: [numerator_for_conversion_to_base_unit, net_weight]}, log: true, threshold: 3.5}
+    impact: "Weight per base unit is implausible (g entered as kg?); freight and load planning go wrong."
+    fix: "Correct the weight of this unit of measure."
+    pic: MM Master Data
+
+  - id: AR-ML4
+    object: AR02
+    method: isolation_forest
+    issue: planning_parameter_outlier
+    severity: Medium
+    filter: {field: mrp_type, in: [VB]}
+    # ratios, not raw values: a reorder point is only abnormal relative to the lot sizes around it
+    params: {features: [reorder_point/maximum_lot_size, safety_stock/maximum_lot_size], log: true, contamination: 0.005}
+    impact: "Unusual combination of planning parameters; MRP may over- or under-order."
+    fix: "Review planning parameters with supply planning."
+    pic: Supply Planning

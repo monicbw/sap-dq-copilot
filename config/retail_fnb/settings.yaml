@@ -1,0 +1,49 @@
+# Retail / F&B article migration (S/4 migration-template layout, one table per object,
+# pre-load and post-load rows in the same table split by stage_load).
+
+source:
+  type: stage_column            # csv now; bigquery later (same interface in dqc/sources.py)
+  stage_column: stage_load
+  pre_value: preload
+  post_value: postload
+meta_columns: [stage_load, source, upload_at]
+
+cutover_date: "2027-02-01"
+diffs_only: true                # comparison sheets keep mismatches / missing rows only (Excel row limit)
+
+# Normalization: format-only differences between ECC and S/4 extracts are not mismatches
+uom_map: {ST: PCE, PC: PCE, KG: KGM, L: LTR, G: GRM, KAR: CT, PAK: PK}
+strip_zeros_fields: [product_number, old_product_number, material_number, article]
+valid_uom: [PCE, EA, KGM, GRM, LTR, MLT, CT, PK, BOT, CS]
+
+# ECC number -> S/4 number (retired ZMER articles get a new number); built from post-load MARA
+key_map:
+  object: AR01
+  from: old_product_number
+  to: product_number
+  apply_to: [product_number]
+
+objects:
+  AR01: {table: article_mara,  class: Master, module: MM, recon: row, key: [product_number],
+         recon_ignore: [old_product_number],          # target-only field, filled by the load
+         value_map: {product_type: {ZMER: ZSFG}}}     # expected conversion of retired type
+  AR02: {table: article_marc,  class: Master, module: MM, recon: row, key: [product_number, plant]}
+  AR03: {table: article_mard,  class: Master, module: MM, recon: row, key: [product_number, plant, storage_location]}
+  AR04: {table: article_marm,  class: Master, module: MM, recon: row, key: [product_number, alternative_unit_of_measure_iso_format]}
+  AR05: {table: article_mean,  class: Master, module: MM, recon: row, key: [product_number, alternative_unit_of_measure_iso_format, gtin]}
+  AR06: {table: article_mamt,  class: Master, module: MM, recon: row, key: [product_number, unit_of_measure_iso_format, language, text_id, sequence]}
+  AR07: {table: article_mlan,  class: Master, module: SD, recon: row, key: [product_number, country_region]}
+  AR08: {table: article_mvke,  class: Master, module: SD, recon: row, key: [product_number, sales_organization, distribution_channel]}
+  AR09: {table: article_wlk2,  class: Master, module: SD, recon: row, key: [product_number, sales_organization, distribution_channel, plant]}
+  AR10: {table: article_mpop,  class: Master, module: PP, recon: row, key: [product_number, plant]}
+  AR11: {table: article_mbew,  class: Master, module: FICO, recon: row, key: [product_number, valuation_area, valuation_type],
+         recon_ignore: [inventory_price_moving_average, inventory_price_standard_price]}  # cutover: loaded as 0
+  AR12: {table: article_fshseasonsmat, class: Master, module: MM, recon: row, key: [product_number, requirement_segment, year, season]}
+  # Round 2
+  AR13: {table: article_mver, class: Transaction, module: PP, recon: aggregate, key: [article, site, fiscal_year, period_indicator], enabled: false}
+  BM01: {table: bom_mast, class: Master, module: PP, recon: row, key: [material_number, plant, bom_usage, alternative_bom], enabled: false}
+  BM02: {table: bom_stpo, class: Master, module: PP, recon: row, key: [material_number, plant, bom_usage, alternative_bom, bom_item_number], enabled: false}
+  PR01: {table: pir_eina, class: Master, module: MM, recon: row, key: [legacy_number_of_purchasing_info_record], enabled: false}
+  PR02: {table: pir_eine, class: Master, module: MM, recon: row, key: [legacy_number_of_purchasing_info_record, purchasing_organization, plant], enabled: false}
+  PR03: {table: pir_a017, class: Master, module: MM, recon: row, key: [legacy_number_of_purchasing_info_record, condition_type, valid_from], enabled: false}
+  GL01: {table: glib_bsis, class: Transaction, module: FICO, recon: aggregate, key: [company_code, reference_document_number, line_item_number], enabled: false}

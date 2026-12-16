@@ -146,7 +146,7 @@ def build_post(pre: dict[str, pd.DataFrame], cfg: dict, seed: int = SEED) -> dic
     return {t: df.rename(columns=cfg["fiori_labels"]) for t, df in post.items()}
 
 
-def main(out_dir: str = "data") -> None:
+def main(out_dir: str = "data/demo") -> None:
     cfg = load_objects()
     pre = build_pre()
     post = build_post(pre, cfg)
