@@ -4,6 +4,8 @@ Automated data-quality validation for **SAP ECC → S/4HANA** migrations, combin
 
 Built from real experience validating mock-migration loads across FICO, MM, PP, SD, PM, WM and PS. This repo uses **synthetic data only**.
 
+![Dashboard](docs/img/dashboard.png)
+
 ## Problem
 During each mock migration, teams export ECC and S/4 tables (SE16), compare them in Excel, and manually write up issues for business owners. This is slow, error-prone and hard to audit.
 
