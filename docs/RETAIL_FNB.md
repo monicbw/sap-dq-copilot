@@ -4,21 +4,25 @@ A retail / food & beverage company migrating articles from ECC to S/4HANA. Its d
 
 The schema in `config/retail_fnb/objects.yaml` is generated from the company's data catalogue by `dqc.catalogue`. It covers 19 tables and 1,000+ columns; the catalogue itself is not in the repo. The data here is dummy data built from that schema.
 
+The `stage_load` values `preload` / `postload` are assumed; change them in `config/retail_fnb/settings.yaml` if the real tables use other values.
+
+Run it: `python -m dqc.run --dataset retail_fnb --generate` (then `streamlit run app/dashboard.py`).
+
 ## Objects
 | Code | Table | SAP | Class | Key used to pair pre/post | Status |
 |---|---|---|---|---|---|
 | AR01 | article_mara | MARA | Master | product_number | round 1 |
 | AR02 | article_marc | MARC | Master | product_number, plant | round 1 |
-| AR03 | article_mard | MARD | Master | + storage_location | round 1 |
+| AR03 | article_mard | MARD | Master | product_number, plant, storage_location | round 1 |
 | AR04 | article_marm | MARM | Master | product_number, alt. UoM | round 1 |
-| AR05 | article_mean | MEAN | Master | + gtin | round 1 |
-| AR06 | article_mamt | MAMT | Master | + language, text id, sequence | round 1 |
+| AR05 | article_mean | MEAN | Master | product_number, alt. UoM, gtin | round 1 |
+| AR06 | article_mamt | MAMT | Master | product_number, UoM, language, text id, sequence | round 1 |
 | AR07 | article_mlan | MLAN | Master | product_number, country | round 1 |
-| AR08 | article_mvke | MVKE | Master | + sales org, channel | round 1 |
-| AR09 | article_wlk2 | WLK2 | Master (retail) | + plant | round 1 |
+| AR08 | article_mvke | MVKE | Master | product_number, sales org, channel | round 1 |
+| AR09 | article_wlk2 | WLK2 | Master (retail) | product_number, sales org, channel, plant | round 1 |
 | AR10 | article_mpop | MPOP | Master | product_number, plant | round 1 |
-| AR11 | article_mbew | MBEW | Master (Material Ledger) | + valuation area/type | round 1 |
-| AR12 | article_fshseasonsmat | season assignment | Master | + year, season | round 1 |
+| AR11 | article_mbew | MBEW | Master (Material Ledger) | product_number, valuation area, valuation type | round 1 |
+| AR12 | article_fshseasonsmat | season assignment | Master | product_number, requirement segment, year, season | round 1 |
 | AR13 | article_mver | MVER consumption | Transaction-like history (kept for forecasting) | aggregate | round 2 |
 | BM01–02 | bom_mast, bom_stpo | MAST, STPO | Master | BOM key | round 2 |
 | PR01–03 | pir_eina, pir_eine, pir_a017 | EINA, EINE, A017 | Master (condition records) | **legacy** info-record number | round 2 |

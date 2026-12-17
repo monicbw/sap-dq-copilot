@@ -8,3 +8,5 @@ output/
 real_data/
 # Generated retail dataset (reproducible: python -m dqc.run --dataset retail_fnb --generate)
 data/retail_fnb/
+# Private study notes (local only)
+docs/LEARNING_PLAN.md
